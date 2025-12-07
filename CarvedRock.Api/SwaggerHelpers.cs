@@ -1,6 +1,6 @@
 ﻿using IdentityModel.Client;
 using Microsoft.Extensions.Options;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace CarvedRock.Api;
@@ -15,7 +15,7 @@ public class SwaggerOptions : IConfigureOptions<SwaggerGenOptions>
         _config = config;
         _logger = logger;
     }
-    
+
     public void Configure(SwaggerGenOptions options)
     {
         try
@@ -24,10 +24,11 @@ public class SwaggerOptions : IConfigureOptions<SwaggerGenOptions>
             var oauthScopes = new Dictionary<string, string>
             {
                 { "api", "Resource access: api" },
-                { "openid", "OpenID information"},
+                { "openid", "OpenID information" },
                 { "profile", "User profile information" },
                 { "email", "User email address" }
             };
+
             options.AddSecurityDefinition("oauth2", new OpenApiSecurityScheme
             {
                 Type = SecuritySchemeType.OAuth2,
@@ -41,15 +42,16 @@ public class SwaggerOptions : IConfigureOptions<SwaggerGenOptions>
                     }
                 }
             });
+
             options.AddSecurityRequirement(new OpenApiSecurityRequirement
             {
                 {
                     new OpenApiSecurityScheme
                     {
-                        Reference = new OpenApiReference 
-                        { 
-                            Type = ReferenceType.SecurityScheme, 
-                            Id = "oauth2" 
+                        Reference = new OpenApiReference
+                        {
+                            Type = ReferenceType.SecurityScheme,
+                            Id = "oauth2"
                         }
                     },
                     oauthScopes.Keys.ToArray()
@@ -61,13 +63,20 @@ public class SwaggerOptions : IConfigureOptions<SwaggerGenOptions>
             _logger.LogWarning(ex, "Error loading discovery document for Swagger UI");
         }
     }
-    
+
     private DiscoveryDocumentResponse GetDiscoveryDocument()
     {
-        var client = new HttpClient();
-        var authority = "https://demo.duendesoftware.com";
-        return client.GetDiscoveryDocumentAsync(authority)
+        using var client = new HttpClient();
+        var authority = _config["Authentication:Authority"] ?? "https://demo.duendesoftware.com";
+        var disco = client.GetDiscoveryDocumentAsync(authority)
             .GetAwaiter()
             .GetResult();
+
+        if (disco == null || disco.IsError)
+        {
+            throw new InvalidOperationException($"Unable to load discovery document from '{authority}': {disco?.Error}");
+        }
+
+        return disco;
     }
 }
